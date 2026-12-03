@@ -9,7 +9,7 @@ Type through whole books page by page, in a minimal typing-test style. It's a st
 - Settings for page length (words per page), 7 themes, fonts, font size, visible lines, caret style, character simplification (curly quotes, dashes, accents), lowercase, no punctuation, stop on error, blind mode and focus mode
 - Results after each page: wpm, raw, accuracy, consistency, a character breakdown and a per-second chart
 - Per-book progress and stats. Books are stored in your browser (IndexedDB), so nothing is uploaded
-- Share links: `https://you.github.io/typebook/?epub=<link to an epub>` opens that book directly
+- Share links: `https://you.github.io/TypeShi/?epub=<link to an epub>` opens that book directly
 
 ## Using it
 - **Fix a mistake:** click the letter in any word you typed, fix it, press `space` to go back to where you were. Arrow keys and backspace work too.
@@ -22,21 +22,21 @@ Type through whole books page by page, in a minimal typing-test style. It's a st
 - Pauses over 5 seconds don't count toward your wpm.
 
 ## On every device
-Open https://francistavora.github.io/typebook/ in a modern browser. To share your place between devices, turn on **sync** in settings (it uses a secret gist in your GitHub account; "secret" means hidden, but anyone with its link can read it). Books are not uploaded. A book added from a link downloads itself on the next device; a book opened from a file must be opened once there too.
+Open https://francistavora.github.io/TypeShi/ in a modern browser. To share your place between devices, turn on **sync** in settings (it uses a secret gist in your GitHub account; "secret" means hidden, but anyone with its link can read it). Books are not uploaded. A book added from a link downloads itself on the next device; a book opened from a file must be opened once there too.
 
 The token is kept in the browser. Other sites under the same `github.io` address could read it, so only host pages there that you trust.
 
 ## Put it on GitHub Pages
-1. Make a new repository (for example `typebook`) and upload `index.html`, `style.css`, `app.js`, `sw.js` and this README to it.
+1. Make a new repository (for example `TypeShi`) and upload `index.html`, `style.css`, `app.js`, `sw.js` and this README to it.
 2. In the repo, go to **Settings → Pages → Build and deployment**, set Source to **Deploy from a branch**, pick `main` and `/ (root)`, and save.
-3. After a minute it's live at `https://<your-username>.github.io/typebook/`.
+3. After a minute it's live at `https://<your-username>.github.io/TypeShi/`.
 
 From the command line:
 ```bash
-cd typebook
-git init && git add . && git commit -m "typebook"
-gh repo create typebook --public --source=. --push
-gh api -X POST repos/{owner}/typebook/pages -f "source[branch]=main" -f "source[path]=/"
+cd TypeShi
+git init && git add . && git commit -m "TypeShi"
+gh repo create TypeShi --public --source=. --push
+gh api -X POST repos/{owner}/TypeShi/pages -f "source[branch]=main" -f "source[path]=/"
 ```
 
 ## Why some links won't load (CORS)
