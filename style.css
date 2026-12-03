@@ -197,3 +197,6 @@ body.fill main { padding-top: 14px; }
   .b-actions { flex-wrap: wrap; }
   #url-form input { min-width: 0; }
 }
+
+header nav { display: flex; align-items: center; }
+.gear { display: inline-flex; padding: 8px 10px; }

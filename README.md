@@ -1,4 +1,4 @@
-# typebook
+# TypeShi
 
 Type through whole books page by page, in a minimal typing-test style. It's a static site (HTML, CSS and JS, no build step), so it runs on GitHub Pages.
 
@@ -15,8 +15,9 @@ Type through whole books page by page, in a minimal typing-test style. It's a st
 - **Fix a mistake:** click the letter in any word you typed, fix it, press `space` to go back to where you were. Arrow keys and backspace work too.
 - **Skip:** double-click a later word, or `ctrl+down` (line) / `ctrl+shift+down` (paragraph). Click a skipped word to go back to it. With the keyboard: `backspace` or `left` walks onto it, `ctrl+up` jumps to the nearest skipped or wrong word before you, `enter` returns to where you were.
 - **Start anywhere:** `ctrl+f`, type a phrase, pick a result.
+- **Settings:** the gear, or `esc`. `esc` again goes back.
 - **Restart a page:** `tab` twice. `ctrl+z` undoes it.
-- **Save progress in the book:** `ctrl+s` downloads the epub with your progress inside. Open that file in typebook anywhere to resume. Other e-readers should ignore the extra file.
+- **Save progress in the book:** `ctrl+s` downloads the epub with your progress inside. Open that file in TypeShi anywhere to resume. Other e-readers should ignore the extra file.
 - Unfinished pages are saved in your browser as you type. After one online visit the app also opens offline.
 - Pauses over 5 seconds don't count toward your wpm.
 

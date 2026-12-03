@@ -1,5 +1,6 @@
 'use strict';
-/* typebook: type through books, one page at a time. */
+/* TypeShi: type through books, one page at a time.
+   Saved data still uses the old name "typebook", so nobody loses progress. */
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -95,7 +96,7 @@ const db = (() => {
     const r = indexedDB.open('typebook', 1);
     const timer = setTimeout(() => {
       conn = null;
-      rej(new Error('browser storage is not responding. close other typebook tabs and reload.'));
+      rej(new Error('browser storage is not responding. close other TypeShi tabs and reload.'));
     }, 8000);
     r.onupgradeneeded = () => r.result.createObjectStore('books', { keyPath: 'id' });
     r.onsuccess = () => {
@@ -105,7 +106,7 @@ const db = (() => {
       res(d);
     };
     r.onerror = () => { clearTimeout(timer); conn = null; rej(r.error || new Error('could not open browser storage')); };
-    r.onblocked = () => console.warn('typebook storage is blocked by another tab');
+    r.onblocked = () => console.warn('TypeShi storage is blocked by another tab');
   });
   const run = async (mode, fn) => {
     const d = await open();
@@ -1434,12 +1435,12 @@ async function readCloud() {
   const text = f.truncated ? await (await fetch(f.raw_url, { cache: 'no-store' })).text() : f.content;
   let d;
   try { d = JSON.parse(text); } catch { throw new Error('the saved progress file is damaged, so nothing was changed'); }
-  if (d?.app !== 'typebook') throw new Error('that file is not typebook progress');
+  if (d?.app !== 'typebook') throw new Error('that file is not TypeShi progress');
   return { books: d.books || {}, tombs: d.tombs || {} };
 }
 async function writeCloud(data) {
   const body = JSON.stringify({
-    description: 'typebook reading progress', files: { [SYNC_FILE]: { content: JSON.stringify({ app: 'typebook', v: 1, ...data }) } },
+    description: 'TypeShi reading progress', files: { [SYNC_FILE]: { content: JSON.stringify({ app: 'typebook', v: 1, ...data }) } },
     ...(sync.gist ? {} : { public: false }),
   });
   if (sync.gist) await gh('/gists/' + sync.gist, { method: 'PATCH', body });
@@ -1534,7 +1535,7 @@ function renderSync() {
     ? `<div class="s-section">sync</div><div class="s-desc">your place in every book is saved to a secret gist in your GitHub account. <span id="sync-state">${esc(syncState)}</span></div>
        <div class="row"><button class="btn" data-sync="now">sync now</button><button class="btn ghost" data-sync="off">turn off on this device</button></div>`
     : `<div class="s-section">sync</div><div class="s-desc">keep your place on every device. books are not uploaded, only your progress and the words on pages you haven't finished.<br>
-       1. <a href="https://github.com/settings/tokens/new?scopes=gist&description=typebook" target="_blank" rel="noopener">make a GitHub token</a> with only the "gist" box ticked.
+       1. <a href="https://github.com/settings/tokens/new?scopes=gist&description=TypeShi" target="_blank" rel="noopener">make a GitHub token</a> with only the "gist" box ticked.
        2. paste it here. do the same on your other devices. it stays in this browser. don't do this on a shared computer.</div>
        <form id="sync-form" class="row"><input id="sync-token" type="password" autocomplete="off" placeholder="GitHub token" required><button class="btn">turn on sync</button></form>`;
 }
@@ -1656,8 +1657,22 @@ $('#reset-settings').addEventListener('click', () => {
 
 /* ---------------- views ---------------- */
 
+let beforeSettings = 'library';
+// Escape opens settings, and Escape again goes back.
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape' || e.isComposing || e.repeat || e.defaultPrevented) return;
+  if (e.target.id === 'search-input' || e.target.tagName === 'SELECT') return;   // there it closes the search or the menu
+  e.preventDefault();
+  if (!$('#search').hidden && view === 'type') { toggleSearch(false); return; }
+  const box = document.activeElement;
+  if (box?.matches('#settings-list input[data-key]')) setSetting(box.dataset.key, box.type === 'number' ? box.value : box.value.trim());
+  box?.blur();
+  show(view === 'settings' ? beforeSettings : 'settings');
+});
+
 function show(name, skipLoad) {
   if (view === 'type' && name !== 'type') saveDraft();
+  if (name === 'settings' && view !== 'settings') beforeSettings = view;
   view = name;
   for (const v of ['library', 'type', 'settings']) $('#view-' + v).hidden = v !== name;
   document.querySelectorAll('nav button').forEach(b => b.classList.toggle('active', b.dataset.view === name));
