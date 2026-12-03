@@ -79,14 +79,14 @@ function applyVisual() {
   b.style.setProperty('--font', settings.font === 'custom' && custom ? `"${custom}", ${FONTS.mono}` : (FONTS[settings.font] || FONTS.mono));
   b.dataset.spacing = settings.lineSpacing;
   b.style.setProperty('--width', clamp(+settings.width || 1100, 500, 2400) + 'px');
-  b.style.setProperty('--size', clamp(+settings.fontSize || 28, 12, 80) + 'px');
+  b.style.setProperty('--size', `min(${clamp(+settings.fontSize || 28, 12, 80)}px, 7vw)`);
 }
 
 /* ---------------- storage ---------------- */
 
 // Book metadata + progress lives in localStorage; the full text in IndexedDB.
 let library = safeJSON(localStorage.getItem('tb.lib'), []);
-const saveLib = () => localStorage.setItem('tb.lib', JSON.stringify(library));
+const saveLib = quiet => { localStorage.setItem('tb.lib', JSON.stringify(library)); if (!quiet) queueSync(); };
 const metaOf = id => library.find(b => b.id === id);
 
 const db = (() => {
@@ -396,13 +396,27 @@ async function pickFromArchive(id) {
   return null;
 }
 
+// Words instead of a link: search archive.org for epubs anyone may download.
+async function searchBooks(text) {
+  const q = text.replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  if (!q) throw new Error('type a title, an author or a link');
+  setStatus('searching archive.org…');
+  const query = `(title:(${q}) OR creator:(${q})) AND mediatype:texts AND format:EPUB AND NOT access-restricted-item:true`;
+  const r = await fetch('https://archive.org/advancedsearch.php?' + new URLSearchParams([['q', query], ['fl[]', 'identifier'], ['fl[]', 'title'], ['fl[]', 'creator'], ['sort[]', 'downloads desc'], ['rows', '30'], ['output', 'json']]));
+  if (!r.ok) throw new Error('archive.org answered ' + r.status);
+  const docs = (await r.json()).response?.docs || [];
+  setStatus(docs.length ? 'results from archive.org:' : 'nothing found on archive.org');
+  $('#picker').innerHTML = docs.map(d => `<div class="pick"><span>${esc([].concat(d.title).join(' '))}</span><span class="hint">${esc([].concat(d.creator || '').slice(0, 2).join(', '))}</span>
+    <button class="btn" data-url="${esc('https://archive.org/details/' + encodeURIComponent(d.identifier))}">load</button></div>`).join('');
+}
+
 $('#picker').addEventListener('click', async e => {
   const b = e.target.closest('button[data-url]');
   if (!b || b.disabled) return;
   const all = [...$('#picker').querySelectorAll('button')];
   all.forEach(x => { x.disabled = true; });
   b.textContent = 'loading…';
-  try { const m = await addFromUrl(b.dataset.url); b.textContent = 'load'; openBook(m.id); }
+  try { const m = await addFromUrl(b.dataset.url); b.textContent = 'load'; if (m) openBook(m.id); }
   catch (err) { console.error(err); b.textContent = 'retry'; setStatus(err.message, 'err'); }
   all.forEach(x => { x.disabled = false; });
 });
@@ -495,6 +509,7 @@ $('#books').addEventListener('click', async e => {
   } else if (act === 'del') {
     if (!confirm(`delete "${b.title}" from your library? your progress for it is deleted too.`)) return;
     if (cur && cur.meta.id === id) { clearInterval(T?.timer); cur = null; T = null; localStorage.removeItem('tb.last'); }
+    if (sync.token) { tombs[bookKey(b)] = Date.now(); localStorage.setItem('tb.tombs', JSON.stringify(tombs)); }
     await db.del(id);
     localStorage.removeItem(draftsKey(id));
     library = library.filter(x => x.id !== id);
@@ -505,7 +520,7 @@ $('#books').addEventListener('click', async e => {
 $('#url-form').addEventListener('submit', async e => {
   e.preventDefault();
   const url = $('#url-input').value.trim();
-  try { $('#picker').innerHTML = ''; const m = await addFromUrl(url); $('#url-input').value = ''; if (m) openBook(m.id); }
+  try { $('#picker').innerHTML = ''; if (!/^https?:\/\//i.test(url)) { await searchBooks(url); return; } const m = await addFromUrl(url); $('#url-input').value = ''; if (m) openBook(m.id); }
   catch (err) { console.error(err); setStatus(err.message, 'err'); }
 });
 $('#file-input').addEventListener('change', async e => { await addFiles([...e.target.files]); e.target.value = ''; });
@@ -583,7 +598,17 @@ async function openBook(id, pos) {
   if (!meta) return;
   saveDraft();
   const content = await db.get(id);
-  if (!content) { setStatus('this book\'s text is missing from browser storage. delete it and add it again.', 'err'); show('library'); return; }
+  if (!content) {
+    show('library');
+    if (!meta.source) { setStatus(`to continue "${meta.title}" here, open its epub once (or load its link). your place is saved.`, 'err'); return; }
+    try {
+      setStatus('downloading the book…');
+      const got = await addBook(await fetchBytes(meta.source), { name: meta.title, source: meta.source });
+      setStatus('');
+      if (got.id !== id) setStatus('the file at that link changed, so it was added as a separate book', 'err');
+      return openBook(got.id);
+    } catch (e) { console.error(e); setStatus(e.message, 'err'); return; }
+  }
   saveDraft();
   if (T) clearInterval(T.timer);
   T = null;   // the old page must not be saved under the new book
@@ -705,7 +730,8 @@ const takePage = all => takeCells(all, cur.ch, T.page[0].i, T.page[T.page.length
 let draftTimer = null;
 function saveDraft() {
   clearTimeout(draftTimer); draftTimer = null;
-  if (!cur || !T || T.finished) return;
+  if (!cur || !T || T.finished || !T.dirty) return;   // unchanged: keep its time, so newer progress from another device can win
+  T.dirty = false;
   const snap = snapshot();
   if (!Object.keys(snap.cells).length) return;
   const all = getDrafts(cur.meta.id);
@@ -728,7 +754,7 @@ function markPlace() {
   saveLib();
   $('#book-pct').textContent = bookPct(cur.meta).toFixed(1) + '% of book';
 }
-const queueDraft = () => { draftTimer ||= setTimeout(saveDraft, 500); };
+const queueDraft = () => { T.dirty = true; draftTimer ||= setTimeout(saveDraft, 500); };
 function dropDraft() {
   clearTimeout(draftTimer); draftTimer = null;
   const all = getDrafts(cur.meta.id);
@@ -817,7 +843,7 @@ function layout() {
   let n = want;
   if (!want) {
     const top = wrap.getBoundingClientRect().top + scrollY;
-    n = Math.max(3, Math.floor((innerHeight - top - $('.hints').offsetHeight - 50) / T.rowH));
+    n = Math.max(3, Math.floor(((window.visualViewport?.height || innerHeight) - top - $('.hints').offsetHeight - $('#touch-bar').offsetHeight - 50) / T.rowH));
   }
   T.rows = n;
   wrap.style.height = T.rowH * n + 'px';
@@ -1176,7 +1202,8 @@ document.addEventListener('keydown', e => {
   // these two work even when a menu or text box has focus
   if (ctrl && !e.shiftKey && !e.altKey && k === 'f') { e.preventDefault(); toggleSearch(true); return; }
   if (ctrl && !e.shiftKey && !e.altKey && k === 's') { e.preventDefault(); exportEpub(cur.meta.id); return; }
-  if (e.target.closest && e.target.closest('input, select, textarea')) return;
+  if (e.target.closest && e.target !== kb && e.target.closest('input, select, textarea')) return;
+  if (e.isComposing) return;
   if (document.activeElement?.tagName === 'BUTTON') document.activeElement.blur();
   if (k === 'Tab') {
     e.preventDefault();
@@ -1364,6 +1391,220 @@ $('#words-wrap').addEventListener('click', () => { setBlur(false); window.focus(
 addEventListener('mousemove', () => document.body.classList.remove('typing'));
 addEventListener('resize', () => { layout(); });
 
+/* ---------------- sync between devices (a private-link gist in your own GitHub account) ---------------- */
+
+// The token stays in this browser and is only ever sent to api.github.com.
+const SYNC_FILE = 'typebook-progress.json';
+let sync = safeJSON(localStorage.getItem('tb.sync'), {});       // { token, gist }
+let tombs = safeJSON(localStorage.getItem('tb.tombs'), {});     // deleted books: { key: time }
+let syncState = '';
+
+function bookKey(b) {   // same book = same title and same chapter lengths
+  const s = (b.epubTitle || b.title) + '|' + b.chapters.map(c => c.wc).join(',');
+  let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 2654435761); h2 = Math.imul(h2 ^ c, 1597334677);
+  }
+  return (h1 >>> 0).toString(36) + (h2 >>> 0).toString(36) + s.length.toString(36);
+}
+
+async function gh(path, opts = {}) {
+  const r = await fetch('https://api.github.com' + path, {
+    ...opts, cache: 'no-store',
+    headers: { Accept: 'application/vnd.github+json', Authorization: 'Bearer ' + sync.token },
+  });
+  if (r.status === 401) throw new Error('GitHub did not accept the token. make a new one');
+  if (r.status === 403 || r.status === 404) throw new Error('the token is not allowed to use gists, or GitHub is limiting requests');
+  if (!r.ok) throw new Error('GitHub answered ' + r.status);
+  return r.json();
+}
+
+async function readCloud() {
+  if (!sync.gist) {
+    for (let p = 1; p <= 10 && !sync.gist; p++) {
+      const list = await gh(`/gists?per_page=100&page=${p}`);
+      sync.gist = list.find(g => g.files[SYNC_FILE])?.id;
+      if (list.length < 100) break;
+    }
+    if (!sync.gist) return { books: {}, tombs: {} };
+  }
+  const f = (await gh('/gists/' + sync.gist)).files[SYNC_FILE];
+  if (!f) return { books: {}, tombs: {} };
+  const text = f.truncated ? await (await fetch(f.raw_url, { cache: 'no-store' })).text() : f.content;
+  let d;
+  try { d = JSON.parse(text); } catch { throw new Error('the saved progress file is damaged, so nothing was changed'); }
+  if (d?.app !== 'typebook') throw new Error('that file is not typebook progress');
+  return { books: d.books || {}, tombs: d.tombs || {} };
+}
+async function writeCloud(data) {
+  const body = JSON.stringify({
+    description: 'typebook reading progress', files: { [SYNC_FILE]: { content: JSON.stringify({ app: 'typebook', v: 1, ...data }) } },
+    ...(sync.gist ? {} : { public: false }),
+  });
+  if (sync.gist) await gh('/gists/' + sync.gist, { method: 'PATCH', body });
+  else sync.gist = (await gh('/gists', { method: 'POST', body })).id;
+  localStorage.setItem('tb.sync', JSON.stringify(sync));
+}
+
+// Keep only values that make sense from a saved book.
+function cleanBook(r) {
+  if (!r || typeof r.title !== 'string' || !Array.isArray(r.chapters) || !r.chapters.length || r.chapters.length > 20000) return null;
+  const chapters = r.chapters.map(c => ({ title: String(c?.title ?? ''), wc: Math.max(0, Math.floor(+c?.wc) || 0) }));
+  const p = cleanProgress({ app: 'typebook', ...r }, chapters);
+  if (!p) return null;
+  return {
+    title: r.title, author: String(r.author || ''), source: /^https?:\/\//.test(r.source) ? r.source : '', chapters,
+    ...(typeof r.epubTitle === 'string' ? { epubTitle: r.epubTitle } : {}), progress: p,
+  };
+}
+const packBook = b => ({
+  title: b.title, author: b.author, source: b.source, epubTitle: b.epubTitle, chapters: b.chapters,
+  updated: b.updated || 0, pos: b.pos, stats: b.stats, drafts: getDrafts(b.id),
+});
+
+let syncing = null;
+const syncNow = () => syncing ||= doSync().finally(() => { syncing = null; });
+async function doSync() {
+  if (!sync.token) return;
+  clearTimeout(syncTimer); syncTimer = null;
+  try {
+    setSync('syncing…');
+    saveDraft();
+    const cloud = await readCloud();
+    let reopen = null;
+    for (const [k, t] of Object.entries(cloud.tombs)) tombs[k] = Math.max(tombs[k] || 0, +t || 0);
+    for (const [key, raw] of Object.entries(cloud.books)) {
+      const r = cleanBook(raw);
+      if (!r || (tombs[key] || 0) >= Math.max(r.progress.updated, 1)) continue;
+      let b = library.find(x => bookKey(x) === key);
+      if (!b) {
+        b = { id: 'b' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8), title: r.title, author: r.author, source: r.source,
+          chapters: r.chapters, total: r.chapters.reduce((a, c) => a + c.wc, 0), added: Date.now() };
+        if (r.epubTitle) b.epubTitle = r.epubTitle;
+        applyProgress(b, r.progress);
+        library.push(b);
+        continue;
+      }
+      if (!b.source && r.source) b.source = r.source;
+      if (r.progress.updated > (b.updated || 0)) {
+        if (cur && cur.meta.id === b.id) {
+          // don't move the page while someone is typing on it
+          if (T && T.lastKey && performance.now() - T.lastKey < 60000) continue;
+          reopen = b.id;
+          if (T) clearInterval(T.timer);
+          clearTimeout(draftTimer); draftTimer = null; T = null;
+        }
+        applyProgress(b, r.progress);
+      }
+    }
+    for (const b of [...library]) {
+      const t = tombs[bookKey(b)];
+      if (!t) continue;
+      if (t < Math.max(b.updated || 0, b.added || 0)) { delete tombs[bookKey(b)]; continue; }
+      if (cur && cur.meta.id === b.id) { if (T) clearInterval(T.timer); cur = null; T = null; }
+      await db.del(b.id);
+      localStorage.removeItem(draftsKey(b.id));
+      library = library.filter(x => x !== b);
+    }
+    saveLib(true);
+    localStorage.setItem('tb.tombs', JSON.stringify(tombs));
+    const books = {};
+    for (const b of library) books[bookKey(b)] = packBook(b);
+    if (JSON.stringify([books, tombs]) !== JSON.stringify([cloud.books, cloud.tombs])) await writeCloud({ books, tombs });
+    localStorage.setItem('tb.sync', JSON.stringify(sync));
+    setSync('synced ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
+    if (view === 'library') renderLibrary();
+    if (reopen) { if (view === 'type') await openBook(reopen); else cur = null; }
+    if (view === 'type' && !cur) show('library');
+  } catch (e) {
+    console.warn('sync failed', e);
+    setSync('not synced: ' + (navigator.onLine === false ? 'you are offline' : e.message));
+  }
+}
+function setSync(msg) { syncState = msg; const el = $('#sync-state'); if (el) el.textContent = msg; }
+
+let syncTimer = null;
+function queueSync(ms = 20000) { if (sync.token) syncTimer ||= setTimeout(() => { syncTimer = null; syncNow(); }, ms); }
+document.addEventListener('visibilitychange', () => { if (sync.token) syncNow(); });
+addEventListener('online', () => { if (sync.token) syncNow(); });
+
+function renderSync() {
+  $('#sync-box').innerHTML = sync.token
+    ? `<div class="s-section">sync</div><div class="s-desc">your place in every book is saved to a secret gist in your GitHub account. <span id="sync-state">${esc(syncState)}</span></div>
+       <div class="row"><button class="btn" data-sync="now">sync now</button><button class="btn ghost" data-sync="off">turn off on this device</button></div>`
+    : `<div class="s-section">sync</div><div class="s-desc">keep your place on every device. books are not uploaded, only your progress and the words on pages you haven't finished.<br>
+       1. <a href="https://github.com/settings/tokens/new?scopes=gist&description=typebook" target="_blank" rel="noopener">make a GitHub token</a> with only the "gist" box ticked.
+       2. paste it here. do the same on your other devices. it stays in this browser. don't do this on a shared computer.</div>
+       <form id="sync-form" class="row"><input id="sync-token" type="password" autocomplete="off" placeholder="GitHub token" required><button class="btn">turn on sync</button></form>`;
+}
+$('#sync-box').addEventListener('submit', async e => {
+  e.preventDefault();
+  sync = { token: $('#sync-token').value.trim() };
+  await syncNow();
+  if (syncState.startsWith('synced')) toast('sync is on');
+  else { toast(syncState); sync = {}; localStorage.removeItem('tb.sync'); }
+  renderSync();
+});
+$('#sync-box').addEventListener('click', e => {
+  const a = e.target.closest('[data-sync]')?.dataset.sync;
+  if (a === 'now') syncNow();
+  if (a === 'off') { sync = {}; localStorage.removeItem('tb.sync'); renderSync(); }
+});
+
+/* ---------------- phones and tablets ---------------- */
+
+// On-screen keyboards need a text box. Its text is compared with what was there before, since many
+// phone keyboards report words instead of keys.
+const kb = $('#kb');
+const KB_START = '    ';   // something to delete, so backspace is noticed
+let kbLast = KB_START;
+function kbReset() { kb.value = kbLast = KB_START; kb.setSelectionRange(4, 4); }
+kb.addEventListener('focus', kbReset);
+kb.addEventListener('input', e => {
+  const a = Array.from(kbLast), b = Array.from(kb.value);
+  let n = 0;
+  while (n < a.length && n < b.length && a[n] === b[n]) n++;
+  kbLast = kb.value;
+  if (view === 'type' && cur && T && !T.finished) {
+    for (let i = a.length; i > n; i--) backspace(false);
+    for (let c of b.slice(n)) {
+      if (T.finished) break;
+      if (settings.normalize) c = normWord(c) || c;
+      if (c === '\n') { if (T.wi < 0) finish(); else moveOn(); }
+      else if (c === ' ' || c === ' ') submit(true);
+      else for (const x of c) typeChar(x);
+    }
+  }
+  if (!e.isComposing && (/\s$/.test(kb.value) || kb.value.length < 4)) kbReset();
+});
+kb.addEventListener('compositionend', () => setTimeout(() => { if (/\s$/.test(kb.value)) kbReset(); }));
+const touch = () => matchMedia('(pointer: coarse)').matches;
+$('#words-wrap').addEventListener('click', () => { if (touch() && T && !T.finished) kb.focus({ preventScroll: true }); });
+
+let touchY = null;
+$('#words-wrap').addEventListener('touchstart', e => { touchY = e.touches[0].clientY; }, { passive: true });
+$('#words-wrap').addEventListener('touchmove', e => {
+  if (touchY === null || !T || T.finished || !T.rowH) return;
+  e.preventDefault();
+  const rows = Math.trunc((touchY - e.touches[0].clientY) / T.rowH);
+  if (rows) { touchY -= rows * T.rowH; scrollTo(T.scroll + rows); }
+}, { passive: false });
+window.visualViewport?.addEventListener('resize', () => layout());
+
+$('#touch-bar').addEventListener('mousedown', e => e.preventDefault());   // keep the keyboard open
+$('#touch-bar').addEventListener('click', e => {
+  const a = e.target.closest('button')?.dataset.do;
+  if (!a || !T || T.finished) return;
+  if (a === 'prev') prevProblem();
+  else if (a === 'return') { if (T.wi < 0) finish(); else moveOn(); }
+  else if (a === 'line') skipLine();
+  else if (a === 'para') skipParagraph();
+  else if (a === 'undo') undoRestart();
+  else if (a === 'restart') restartPage();
+  if (touch() && T && !T.finished) kb.focus({ preventScroll: true });
+});
+
 /* ---------------- settings view ---------------- */
 
 let settingsDirty = { text: false, render: false };
@@ -1422,7 +1663,7 @@ function show(name, skipLoad) {
   document.querySelectorAll('nav button').forEach(b => b.classList.toggle('active', b.dataset.view === name));
   document.body.classList.remove('typing');
   if (name === 'library') renderLibrary();
-  if (name === 'settings') renderSettings();
+  if (name === 'settings') { renderSettings(); renderSync(); }
   if (name === 'type') {
     $('#no-book').hidden = !!cur;
     $('#type-ui').hidden = !cur;
@@ -1463,6 +1704,7 @@ navigator.storage?.persist?.();
 (async function init() {
   applyVisual();
   renderLibrary();
+  if (sync.token) await Promise.race([syncNow(), new Promise(r => setTimeout(r, 5000))]);   // get the newest place first
   const q = new URLSearchParams(location.search);
   const link = q.get('epub') || q.get('book') || q.get('url');
   if (link) {

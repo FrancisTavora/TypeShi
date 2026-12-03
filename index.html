@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>typebook</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231e1f24'/%3E%3Crect x='14' y='7' width='4' height='18' rx='2' fill='%23e2b86b'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=4">
+<link rel="stylesheet" href="style.css?v=5">
 <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js" defer></script>
-<script src="app.js?v=4" defer></script>
+<script src="app.js?v=5" defer></script>
 </head>
 <body>
 <header class="fade">
@@ -24,7 +24,7 @@
   <section id="view-library" class="view">
     <div class="add">
       <form id="url-form">
-        <input id="url-input" type="url" placeholder="paste a link to an .epub, or an archive.org page" required>
+        <input id="url-input" type="text" autocapitalize="off" spellcheck="false" placeholder="search for a book, or paste a link to an epub or archive.org page" required>
         <button class="btn" type="submit">load</button>
       </form>
       <div class="row">
@@ -101,6 +101,8 @@
         </div>
       </div>
 
+      <textarea id="kb" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="typing"></textarea>
+      <div id="touch-bar"><button data-do="prev">↑ skipped/wrong</button><button data-do="return">return</button><button data-do="line">skip line</button><button data-do="para">skip paragraph</button><button data-do="restart">restart</button><button data-do="undo">undo</button></div>
       <div class="hints fade">
         click a typed word to fix it &nbsp;·&nbsp; <kbd>tab</kbd> <kbd>tab</kbd> restart &nbsp;·&nbsp; double-click ahead to skip &nbsp;·&nbsp; <kbd>ctrl</kbd> <kbd>↓</kbd> skip line &nbsp;·&nbsp; <kbd>ctrl</kbd> <kbd>shift</kbd> <kbd>↓</kbd> skip paragraph<br>
         <kbd>ctrl</kbd> <kbd>↑</kbd> back to skipped or wrong word &nbsp;·&nbsp; <kbd>enter</kbd> return to your place &nbsp;·&nbsp;
@@ -111,6 +113,7 @@
 
   <!-- SETTINGS -->
   <section id="view-settings" class="view" hidden>
+    <div id="sync-box"></div>
     <div id="settings-list"></div>
     <div class="row danger">
       <button id="reset-settings" class="btn ghost" type="button">reset settings</button>

@@ -181,3 +181,19 @@ body.fill main { padding-top: 14px; }
 #search-results { display: flex; flex-direction: column; max-height: 40vh; overflow-y: auto; margin-top: 6px; }
 #search-results button { text-align: left; }
 #search-results b { color: var(--main); font-weight: normal; }
+
+#sync-box { margin-bottom: 28px; }
+#sync-box .row { margin-top: 10px; }
+#sync-box a { color: var(--main); }
+#sync-token { width: 320px; max-width: 100%; }
+#kb { position: fixed; left: 0; top: 40%; width: 1px; height: 1px; padding: 0; opacity: 0; pointer-events: none; font-size: 16px; }
+#touch-bar { display: none; overflow-x: auto; white-space: nowrap; }
+#touch-bar button { background: var(--sub-alt); color: var(--text); margin-right: 6px; padding: 10px 12px; }
+#words-wrap { touch-action: manipulation; }
+@media (pointer: coarse) { #touch-bar { display: block; } .hints { display: none; } }
+@media (max-width: 760px) {
+  #chapter-select { max-width: 100%; }
+  .word { white-space: normal; overflow-wrap: anywhere; }
+  .b-actions { flex-wrap: wrap; }
+  #url-form input { min-width: 0; }
+}

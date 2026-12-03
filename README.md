@@ -20,6 +20,11 @@ Type through whole books page by page, in a minimal typing-test style. It's a st
 - Unfinished pages are saved in your browser as you type. After one online visit the app also opens offline.
 - Pauses over 5 seconds don't count toward your wpm.
 
+## On every device
+Open https://francistavora.github.io/typebook/ in a modern browser. To share your place between devices, turn on **sync** in settings (it uses a secret gist in your GitHub account; "secret" means hidden, but anyone with its link can read it). Books are not uploaded. A book added from a link downloads itself on the next device; a book opened from a file must be opened once there too.
+
+The token is kept in the browser. Other sites under the same `github.io` address could read it, so only host pages there that you trust.
+
 ## Put it on GitHub Pages
 1. Make a new repository (for example `typebook`) and upload `index.html`, `style.css`, `app.js`, `sw.js` and this README to it.
 2. In the repo, go to **Settings → Pages → Build and deployment**, set Source to **Deploy from a branch**, pick `main` and `/ (root)`, and save.
@@ -55,5 +60,4 @@ As written, anyone who finds this proxy can use it. To limit it to your own site
 
 ## Notes
 - DRM-protected epubs (from stores like Kobo, Google Play Books or Apple Books) can't be read. DRM-free ones work.
-- It's built for a physical keyboard. Phone keyboards aren't supported.
 - When you change `app.js` or `style.css`, raise the `?v=` number for it in `index.html` so browsers don't keep the old copy.
