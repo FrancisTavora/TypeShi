@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en" data-theme="ink">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>typebook</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231e1f24'/%3E%3Crect x='14' y='7' width='4' height='18' rx='2' fill='%23e2b86b'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css?v=4">
+<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js" defer></script>
+<script src="app.js?v=4" defer></script>
+</head>
+<body>
+<header class="fade">
+  <button class="logo" data-view="library" title="library">type<span>book</span></button>
+  <nav>
+    <button data-view="library">library</button>
+    <button data-view="type">type</button>
+    <button data-view="settings">settings</button>
+  </nav>
+</header>
+
+<main>
+  <!-- LIBRARY -->
+  <section id="view-library" class="view">
+    <div class="add">
+      <form id="url-form">
+        <input id="url-input" type="url" placeholder="paste a link to an .epub, or an archive.org page" required>
+        <button class="btn" type="submit">load</button>
+      </form>
+      <div class="row">
+        <label class="btn" for="file-input">open file</label>
+        <input id="file-input" type="file" accept=".epub,.txt,.html,.htm,application/epub+zip,text/plain,text/html" multiple hidden>
+        <button id="paste-toggle" class="btn ghost" type="button">paste text</button>
+        <span class="hint">or drop files anywhere on the page</span>
+      </div>
+      <div id="paste-box" hidden>
+        <input id="paste-title" placeholder="title">
+        <textarea id="paste-text" placeholder="paste text here. blank lines split paragraphs, lines like &quot;Chapter 3&quot; start chapters."></textarea>
+        <button id="paste-add" class="btn" type="button">add to library</button>
+      </div>
+      <div id="status" class="status"></div>
+      <div id="picker"></div>
+    </div>
+    <div id="books" class="books"></div>
+  </section>
+
+  <!-- TYPE -->
+  <section id="view-type" class="view" hidden>
+    <div id="no-book" class="empty" hidden>no book open. <button data-view="library" class="link">pick one from the library</button></div>
+    <div id="type-ui">
+      <div class="type-bar fade">
+        <div id="book-title" class="book-title"></div>
+        <div class="nav-row">
+          <select id="chapter-select" title="chapter"></select>
+          <div class="pager">
+            <button id="prev-page" title="previous page (ctrl+←)">‹</button>
+            <span>page <input id="page-input" type="number" min="1"> / <span id="page-count"></span></span>
+            <button id="next-page" title="next page (ctrl+→)">›</button>
+          </div>
+          <span id="book-pct" class="pct"></span>
+          <button id="find-btn" title="find text and start there (ctrl+f)">find</button>
+          <button id="save-epub" title="download the epub with your progress inside (ctrl+s)">save epub</button>
+        </div>
+        <div id="search" hidden>
+          <form id="search-form"><input id="search-input" placeholder="type a phrase, press enter, pick where to start"><button class="btn">find</button></form>
+          <div id="search-results"></div>
+        </div>
+      </div>
+
+      <div id="test">
+        <div id="live" class="live"><span id="live-progress"></span><span id="live-wpm"></span><span id="live-acc"></span><span id="live-note"></span></div>
+        <div id="words-wrap">
+          <div id="words"></div>
+          <div id="focus-hint">click here or press any key to focus</div>
+        </div>
+      </div>
+
+      <div id="results" hidden>
+        <div class="res-top">
+          <div class="res-big">
+            <div><div class="label">wpm</div><div id="r-wpm" class="val"></div></div>
+            <div><div class="label">acc</div><div id="r-acc" class="val"></div></div>
+          </div>
+          <div class="res-chart">
+            <svg id="r-chart" viewBox="0 0 600 160" preserveAspectRatio="none"></svg>
+            <div class="legend"><span class="l-wpm">wpm</span><span class="l-raw">raw</span><span class="l-err">errors</span></div>
+          </div>
+        </div>
+        <div class="res-grid">
+          <div><div class="label">raw</div><div id="r-raw"></div></div>
+          <div><div class="label" title="correct / incorrect / extra / missed">characters</div><div id="r-chars"></div></div>
+          <div><div class="label">consistency</div><div id="r-cons"></div></div>
+          <div><div class="label">time</div><div id="r-time"></div></div>
+          <div><div class="label">words</div><div id="r-words"></div></div>
+          <div><div class="label">book avg</div><div id="r-avg"></div></div>
+        </div>
+        <div id="r-where" class="where"></div>
+        <div class="res-actions">
+          <button id="r-retry" class="btn ghost">retry page <kbd>tab</kbd></button>
+          <button id="r-next" class="btn">next page <kbd>enter</kbd></button>
+        </div>
+      </div>
+
+      <div class="hints fade">
+        click a typed word to fix it &nbsp;·&nbsp; <kbd>tab</kbd> <kbd>tab</kbd> restart &nbsp;·&nbsp; double-click ahead to skip &nbsp;·&nbsp; <kbd>ctrl</kbd> <kbd>↓</kbd> skip line &nbsp;·&nbsp; <kbd>ctrl</kbd> <kbd>shift</kbd> <kbd>↓</kbd> skip paragraph<br>
+        <kbd>ctrl</kbd> <kbd>↑</kbd> back to skipped or wrong word &nbsp;·&nbsp; <kbd>enter</kbd> return to your place &nbsp;·&nbsp;
+        <kbd>ctrl</kbd> <kbd>←</kbd> <kbd>→</kbd> change page &nbsp;·&nbsp; <kbd>ctrl</kbd> <kbd>z</kbd> undo restart &nbsp;·&nbsp; <kbd>ctrl</kbd> <kbd>f</kbd> find &nbsp;·&nbsp; <kbd>ctrl</kbd> <kbd>s</kbd> save epub
+      </div>
+    </div>
+  </section>
+
+  <!-- SETTINGS -->
+  <section id="view-settings" class="view" hidden>
+    <div id="settings-list"></div>
+    <div class="row danger">
+      <button id="reset-settings" class="btn ghost" type="button">reset settings</button>
+    </div>
+  </section>
+</main>
+
+<div id="toast" hidden></div>
+</body>
+</html>
