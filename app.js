@@ -471,7 +471,7 @@ function renderLibrary() {
         <div class="b-title">${esc(b.title)}</div>
         <div class="b-author">${esc(b.author || '')}</div>
         <div class="b-meta">${b.chapters.length} chapters · ${fmt(b.total)} words · now at: ${esc(ch ? ch.title : '')}</div>
-        <div class="bar"><div style="width:${pct.toFixed(2)}%"></div></div>
+        <div class="bar" role="progressbar" aria-label="read" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct.toFixed(1)}"><div></div></div>
       </div>
       <div class="b-side">
         <div class="b-stat big">${pct.toFixed(1)}%</div>
@@ -486,6 +486,8 @@ function renderLibrary() {
       </div>
     </div>`;
   }).join('');
+  // set from script: the page's security policy blocks inline style attributes
+  el.querySelectorAll('.bar').forEach(b => { b.firstElementChild.style.width = b.getAttribute('aria-valuenow') + '%'; });
 }
 
 $('#books').addEventListener('click', async e => {
