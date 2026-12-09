@@ -391,7 +391,7 @@ async function pickFromArchive(id) {
   if (!files.length) throw new Error('no downloadable epubs in that archive.org item');
   if (files.length === 1) return archiveFileUrl(id, files[0].name);
   $('#picker').innerHTML = files.map(f =>
-    `<div class="pick"><span>${esc(f.name)}</span><span class="hint">${(f.size / 1e6).toFixed(1)} MB</span>
+    `<div class="pick"><span>${esc(f.name)}</span><span class="hint">${+f.size > 0 ? (f.size / 1e6).toFixed(1) + ' MB' : ''}</span>
      <button class="btn" data-url="${esc(archiveFileUrl(id, f.name))}">load</button></div>`).join('');
   setStatus(`found ${files.length} books. pick one:`);
   return null;
