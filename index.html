@@ -7,7 +7,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self'; img-src 'self' data:; connect-src 'self' https: http:; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <title>TypeShi</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231e1f24'/%3E%3Crect x='14' y='7' width='4' height='18' rx='2' fill='%23e2b86b'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=7">
+<link rel="stylesheet" href="style.css?v=8">
 <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js" integrity="sha384-+mbV2IY1Zk/X1p/nWllGySJSUN8uMs+gUAN10Or95UBH0fpj6GfKgPmgC5EXieXG" crossorigin="anonymous" defer></script>
 <script src="app.js?v=7" defer></script>
 </head>
@@ -26,7 +26,7 @@
   <section id="view-library" class="view">
     <div class="add">
       <form id="url-form">
-        <input id="url-input" type="text" autocapitalize="off" spellcheck="false" placeholder="search for a book, or paste a link to an epub or archive.org page" required>
+        <input id="url-input" type="text" aria-label="search for a book, or a link to an epub" autocapitalize="off" spellcheck="false" placeholder="search for a book, or paste a link to an epub or archive.org page" required>
         <button class="btn" type="submit">load</button>
       </form>
       <div class="row">
@@ -36,11 +36,11 @@
         <span class="hint">or drop files anywhere on the page</span>
       </div>
       <div id="paste-box" hidden>
-        <input id="paste-title" placeholder="title">
-        <textarea id="paste-text" placeholder="paste text here. blank lines split paragraphs, lines like &quot;Chapter 3&quot; start chapters."></textarea>
+        <input id="paste-title" placeholder="title" aria-label="title">
+        <textarea id="paste-text" aria-label="text to add" placeholder="paste text here. blank lines split paragraphs, lines like &quot;Chapter 3&quot; start chapters."></textarea>
         <button id="paste-add" class="btn" type="button">add to library</button>
       </div>
-      <div id="status" class="status"></div>
+      <div id="status" class="status" role="status" aria-live="polite"></div>
       <div id="picker"></div>
     </div>
     <div id="books" class="books"></div>
@@ -53,18 +53,18 @@
       <div class="type-bar fade">
         <div id="book-title" class="book-title"></div>
         <div class="nav-row">
-          <select id="chapter-select" title="chapter"></select>
+          <select id="chapter-select" title="chapter" aria-label="chapter"></select>
           <div class="pager">
-            <button id="prev-page" title="previous page (ctrl+←)">‹</button>
-            <span>page <input id="page-input" type="number" min="1"> / <span id="page-count"></span></span>
-            <button id="next-page" title="next page (ctrl+→)">›</button>
+            <button id="prev-page" title="previous page (ctrl+←)" aria-label="previous page">‹</button>
+            <span>page <input id="page-input" type="number" min="1" aria-label="page"> / <span id="page-count"></span></span>
+            <button id="next-page" title="next page (ctrl+→)" aria-label="next page">›</button>
           </div>
           <span id="book-pct" class="pct"></span>
           <button id="find-btn" title="find text and start there (ctrl+f)">find</button>
           <button id="save-epub" title="download the epub with your progress inside (ctrl+s)">save epub</button>
         </div>
         <div id="search" hidden>
-          <form id="search-form"><input id="search-input" placeholder="type a phrase, press enter, pick where to start"><button class="btn">find</button></form>
+          <form id="search-form"><input id="search-input" aria-label="find in book" placeholder="type a phrase, press enter, pick where to start"><button class="btn">find</button></form>
           <div id="search-results"></div>
         </div>
       </div>
@@ -84,7 +84,7 @@
             <div><div class="label">acc</div><div id="r-acc" class="val"></div></div>
           </div>
           <div class="res-chart">
-            <svg id="r-chart" viewBox="0 0 600 160" preserveAspectRatio="none"></svg>
+            <svg id="r-chart" viewBox="0 0 600 160" preserveAspectRatio="none" role="img" aria-label="speed and errors over time"></svg>
             <div class="legend"><span class="l-wpm">wpm</span><span class="l-raw">raw</span><span class="l-err">errors</span></div>
           </div>
         </div>
@@ -123,6 +123,6 @@
   </section>
 </main>
 
-<div id="toast" hidden></div>
+<div id="toast" role="status" aria-live="polite" hidden></div>
 </body>
 </html>

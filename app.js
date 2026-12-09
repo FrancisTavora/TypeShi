@@ -1554,7 +1554,7 @@ function renderSync() {
     : `<div class="s-section">sync</div><div class="s-desc">keep your place on every device. books are not uploaded, only your progress and the words on pages you haven't finished.<br>
        1. <a href="https://github.com/settings/tokens/new?scopes=gist&description=TypeShi" target="_blank" rel="noopener">make a GitHub token</a> with only the "gist" box ticked.
        2. paste it here. do the same on your other devices. it stays in this browser. don't do this on a shared computer.</div>
-       <form id="sync-form" class="row"><input id="sync-token" type="password" autocomplete="off" placeholder="GitHub token" required><button class="btn">turn on sync</button></form>`;
+       <form id="sync-form" class="row"><input id="sync-token" type="password" autocomplete="off" aria-label="GitHub token" placeholder="GitHub token" required><button class="btn">turn on sync</button></form>`;
 }
 $('#sync-box').addEventListener('submit', async e => {
   e.preventDefault();
@@ -1634,12 +1634,12 @@ function renderSettings() {
     let ctrl = '';
     if (s.options) {
       ctrl = s.options.map(([val, lab]) =>
-        `<button class="btn ${val === v ? 'on' : 'ghost'}" data-key="${s.key}" data-val='${esc(JSON.stringify(val))}'>${esc(lab)}</button>`).join('');
+        `<button class="btn ${val === v ? 'on' : 'ghost'}" aria-pressed="${val === v}" data-key="${s.key}" data-val='${esc(JSON.stringify(val))}'>${esc(lab)}</button>`).join('');
     } else if (s.type === 'number') {
-      ctrl = (s.presets || []).map(x => Array.isArray(x) ? x : [x, x]).map(([p, lab]) => `<button class="btn ${p === v ? 'on' : 'ghost'}" data-key="${s.key}" data-val="${p}">${lab}</button>`).join('')
-        + `<input type="number" data-key="${s.key}" min="${s.min}" max="${s.max}" value="${esc(v)}">`;
+      ctrl = (s.presets || []).map(x => Array.isArray(x) ? x : [x, x]).map(([p, lab]) => `<button class="btn ${p === v ? 'on' : 'ghost'}" aria-pressed="${p === v}" data-key="${s.key}" data-val="${p}">${lab}</button>`).join('')
+        + `<input type="number" data-key="${s.key}" aria-label="${esc(s.label)}" min="${s.min}" max="${s.max}" value="${esc(v)}">`;
     } else {
-      ctrl = `<input type="text" data-key="${s.key}" placeholder="${esc(s.placeholder || '')}" value="${esc(v)}" spellcheck="false">`;
+      ctrl = `<input type="text" data-key="${s.key}" aria-label="${esc(s.label)}" placeholder="${esc(s.placeholder || '')}" value="${esc(v)}" spellcheck="false">`;
     }
     return `<div class="setting"><div><div class="s-label">${esc(s.label)}</div>${s.desc ? `<div class="s-desc">${esc(s.desc)}</div>` : ''}</div><div class="s-ctrl">${ctrl}</div></div>`;
   }).join('');
@@ -1692,7 +1692,10 @@ function show(name, skipLoad) {
   if (name === 'settings' && view !== 'settings') beforeSettings = view;
   view = name;
   for (const v of ['library', 'type', 'settings']) $('#view-' + v).hidden = v !== name;
-  document.querySelectorAll('nav button').forEach(b => b.classList.toggle('active', b.dataset.view === name));
+  document.querySelectorAll('nav button').forEach(b => {
+    b.classList.toggle('active', b.dataset.view === name);
+    if (b.dataset.view === name) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+  });
   document.body.classList.remove('typing');
   if (name === 'library') renderLibrary();
   if (name === 'settings') { renderSettings(); renderSync(); }

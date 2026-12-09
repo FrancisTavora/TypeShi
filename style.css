@@ -200,3 +200,7 @@ body.fill main { padding-top: 16px; }
 
 header nav { display: flex; align-items: center; }
 .gear { display: inline-flex; padding: 8px 12px; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
