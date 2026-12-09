@@ -28,9 +28,9 @@ button { font: inherit; color: var(--dim); background: none; border: 0; cursor: 
 button:hover { color: var(--text); }
 .btn { display: inline-block; background: var(--sub-alt); color: var(--text); padding: 8px 16px; border-radius: 8px; cursor: pointer; }
 .btn:hover { background: var(--main); color: var(--bg); }
-.btn.ghost { background: none; color: var(--dim); }
-.btn.ghost:hover { background: var(--sub-alt); color: var(--text); }
-.btn.on { background: var(--main); color: var(--bg); }
+.btn.ghost, .btn[aria-pressed=false] { background: none; color: var(--dim); }
+.btn.ghost:hover, .btn[aria-pressed=false]:hover { background: var(--sub-alt); color: var(--text); }
+.btn[aria-pressed=true] { background: var(--main); color: var(--bg); }
 .link { padding: 0; color: var(--main); text-decoration: underline; }
 input, select, textarea { font: inherit; background: var(--sub-alt); color: var(--text); border: 0; border-radius: 8px; padding: 8px 12px; outline: none; }
 input:focus, select:focus, textarea:focus { box-shadow: 0 0 0 2px var(--main); }
@@ -41,7 +41,7 @@ kbd { font: inherit; font-size: .85em; background: var(--sub-alt); color: var(--
 header { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
 .logo { font-size: 28px; font-weight: 700; letter-spacing: -.03em; color: var(--text); padding: 0; }
 .logo span { color: var(--main); }
-nav button.active { color: var(--main); }
+nav button[aria-current] { color: var(--main); }
 
 main { flex: 1; display: flex; flex-direction: column; padding-top: 32px; }
 .view { flex: 1; display: flex; flex-direction: column; }

@@ -1634,9 +1634,9 @@ function renderSettings() {
     let ctrl = '';
     if (s.options) {
       ctrl = s.options.map(([val, lab]) =>
-        `<button class="btn ${val === v ? 'on' : 'ghost'}" aria-pressed="${val === v}" data-key="${s.key}" data-val='${esc(JSON.stringify(val))}'>${esc(lab)}</button>`).join('');
+        `<button class="btn" aria-pressed="${val === v}" data-key="${s.key}" data-val='${esc(JSON.stringify(val))}'>${esc(lab)}</button>`).join('');
     } else if (s.type === 'number') {
-      ctrl = (s.presets || []).map(x => Array.isArray(x) ? x : [x, x]).map(([p, lab]) => `<button class="btn ${p === v ? 'on' : 'ghost'}" aria-pressed="${p === v}" data-key="${s.key}" data-val="${p}">${lab}</button>`).join('')
+      ctrl = (s.presets || []).map(x => Array.isArray(x) ? x : [x, x]).map(([p, lab]) => `<button class="btn" aria-pressed="${p === v}" data-key="${s.key}" data-val="${p}">${lab}</button>`).join('')
         + `<input type="number" data-key="${s.key}" aria-label="${esc(s.label)}" min="${s.min}" max="${s.max}" value="${esc(v)}">`;
     } else {
       ctrl = `<input type="text" data-key="${s.key}" aria-label="${esc(s.label)}" placeholder="${esc(s.placeholder || '')}" value="${esc(v)}" spellcheck="false">`;
@@ -1693,7 +1693,6 @@ function show(name, skipLoad) {
   view = name;
   for (const v of ['library', 'type', 'settings']) $('#view-' + v).hidden = v !== name;
   document.querySelectorAll('nav button').forEach(b => {
-    b.classList.toggle('active', b.dataset.view === name);
     if (b.dataset.view === name) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
   });
   document.body.classList.remove('typing');
