@@ -1005,8 +1005,11 @@ function moveOn() {
   finish();
 }
 
-// Go onto a word that was already typed or skipped. A skipped word stays skipped until you type in it.
-function editWord(i, ci) { moveTo(i, ci); }
+// Enter (and the "return" button): go on, or while reviewing, finish the page. A page with nothing typed has no results.
+function pressEnter() {
+  if (T.wi < 0 && T.st.includes(DONE)) finish();
+  else moveOn();
+}
 
 // Nearest skipped or wrong word before the caret.
 function prevProblem() {
@@ -1228,10 +1231,10 @@ document.addEventListener('keydown', e => {
   if (T.finished) { if (k === 'Enter') { e.preventDefault(); nextPage(); } return; }
   if (ctrl && k === 'ArrowDown') { e.preventDefault(); e.shiftKey ? skipParagraph() : skipLine(); return; }
   if (ctrl && k === 'ArrowUp') { e.preventDefault(); prevProblem(); return; }
-  if (k === 'Enter' && T.wi < 0) { e.preventDefault(); if (T.st.includes(DONE)) finish(); else moveOn(); return; }
   if (k === 'Backspace') { e.preventDefault(); backspace(ctrl || e.altKey); return; }
   if (!ctrl && !e.altKey && (k === 'ArrowLeft' || k === 'ArrowRight')) { e.preventDefault(); arrow(k === 'ArrowRight' ? 1 : -1); return; }
-  if (!ctrl && (k === 'End' || k === 'Enter')) { e.preventDefault(); if (T.wi >= 0) moveOn(); return; }
+  if (!ctrl && k === 'Enter') { e.preventDefault(); pressEnter(); return; }
+  if (!ctrl && k === 'End') { e.preventDefault(); if (T.wi >= 0) moveOn(); return; }
   const altGr = e.getModifierState && e.getModifierState('AltGraph');
   if ((ctrl || e.altKey) && !altGr) return;
   if (k === ' ') { e.preventDefault(); submit(true); return; }
@@ -1251,7 +1254,7 @@ $('#words').addEventListener('mousedown', e => {
     const r = e.target.getBoundingClientRect();
     ci = [...el.children].indexOf(e.target) + (e.clientX > r.left + r.width / 2 ? 1 : 0);
   }
-  editWord(i, ci);
+  moveTo(i, ci);
 });
 $('#words').addEventListener('click', e => {
   const el = e.target.closest('.word');
@@ -1305,8 +1308,7 @@ function findInBook(query) {
 function goToWord(ch, w) {
   loadPosition(ch, w);
   const j = T.page.findIndex(x => x.i >= w);
-  if (j >= 0 && T.st[j] !== TODO) editWord(j, 0);
-  else if (j >= 0) moveTo(j);
+  if (j >= 0) moveTo(j, T.st[j] !== TODO ? 0 : undefined);
 }
 $('#find-btn').addEventListener('click', () => toggleSearch($('#search').hidden));
 $('#search-form').addEventListener('submit', e => {
@@ -1574,7 +1576,7 @@ kb.addEventListener('input', e => {
     for (let c of b.slice(n)) {
       if (T.finished) break;
       if (settings.normalize) c = normWord(c) || c;
-      if (c === '\n') { if (T.wi < 0) finish(); else moveOn(); }
+      if (c === '\n') pressEnter();
       else if (c === ' ' || c === ' ') submit(true);
       else for (const x of c) typeChar(x);
     }
@@ -1600,7 +1602,7 @@ $('#touch-bar').addEventListener('click', e => {
   const a = e.target.closest('button')?.dataset.do;
   if (!a || !T || T.finished) return;
   if (a === 'prev') prevProblem();
-  else if (a === 'return') { if (T.wi < 0) finish(); else moveOn(); }
+  else if (a === 'return') pressEnter();
   else if (a === 'line') skipLine();
   else if (a === 'para') skipParagraph();
   else if (a === 'undo') undoRestart();
