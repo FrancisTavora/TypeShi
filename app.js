@@ -322,7 +322,7 @@ async function addBook(buf, { name = '', source = '' } = {}) {
   if (old) {
     await db.put({ id: old.id, chapters, file });
     const newer = progress && progress.updated > (old.updated || 0);
-    if (cur && cur.meta.id === old.id) { saveDraft(); cur = null; clearInterval(T?.timer); T = null; }
+    if (cur && cur.meta.id === old.id) { saveDraft(); closeBook(); }
     if (newer) applyProgress(old, progress);
     if (!old.source) old.source = source;
     saveLib(); renderLibrary();
@@ -436,8 +436,15 @@ async function addFromUrl(url) {
   setStatus('reading book…');
   const name = decodeURIComponent(url.split('?')[0].split('/').pop() || 'book');
   const meta = await addBook(buf, { name, source: url });
-  setStatus(`${meta.title}: ${meta.note || (meta.stats.tests ? 'added, resumed from the progress in the file' : 'added')}`, 'ok'); delete meta.note;
+  setStatus(addedMsg(meta), 'ok');
   return meta;
+}
+
+// What addBook did, for the status line. The note is only for this message, so it is not saved.
+function addedMsg(meta) {
+  const msg = `${meta.title}: ${meta.note || (meta.stats.tests ? 'added, resumed from the progress in the file' : 'added')}`;
+  delete meta.note;
+  return msg;
 }
 
 async function addFiles(files) {
@@ -445,7 +452,7 @@ async function addFiles(files) {
     try {
       setStatus(`reading ${f.name}…`);
       const meta = await addBook(await f.arrayBuffer(), { name: f.name });
-      setStatus(`${meta.title}: ${meta.note || (meta.stats.tests ? 'added, resumed from the progress in the file' : 'added')}`, 'ok'); delete meta.note;
+      setStatus(addedMsg(meta), 'ok');
     } catch (e) { console.error(e); setStatus(`${f.name}: ${e.message}`, 'err'); }
   }
 }
@@ -506,12 +513,12 @@ $('#books').addEventListener('click', async e => {
     b.pos = { ch: Math.max(0, b.chapters.findIndex(c => c.wc >= 300)), w: 0 };
     b.stats = { tests: 0, words: 0, best: 0, recent: [] };
     b.updated = Date.now();
-    if (cur && cur.meta.id === id) { clearInterval(T?.timer); cur = null; T = null; }
+    if (cur && cur.meta.id === id) closeBook();
     localStorage.removeItem(draftsKey(id));
     saveLib(); renderLibrary();
   } else if (act === 'del') {
     if (!confirm(`delete "${b.title}" from your library? your progress for it is deleted too.`)) return;
-    if (cur && cur.meta.id === id) { clearInterval(T?.timer); cur = null; T = null; localStorage.removeItem('tb.last'); }
+    if (cur && cur.meta.id === id) { closeBook(); localStorage.removeItem('tb.last'); }
     if (sync.token) { tombs[bookKey(b)] = Date.now(); localStorage.setItem('tb.tombs', JSON.stringify(tombs)); }
     await db.del(id);
     localStorage.removeItem(draftsKey(id));
@@ -594,6 +601,12 @@ function buildPages(chapter) {
 
 let cur = null;   // open book: { meta, content, cache, ch, page }
 let T = null;     // current test
+function closeBook() {
+  if (T) clearInterval(T.timer);
+  clearTimeout(draftTimer); draftTimer = null;
+  cur = null; T = null;
+}
+const showPct = () => { $('#book-pct').textContent = bookPct(cur.meta).toFixed(1) + '% of book'; };
 let view = 'library';
 
 async function openBook(id, pos) {
@@ -607,7 +620,7 @@ async function openBook(id, pos) {
     try {
       setStatus('downloading the book…');
       const got = await addBook(await fetchBytes(meta.source), { name: meta.title, source: meta.source });
-      setStatus('');
+      setStatus(''); delete got.note;
       if (got.id !== id) setStatus('the file at that link changed, so it was added as a separate book', 'err');
       return openBook(got.id);
     } catch (e) { console.error(e); setStatus(e.message, 'err'); return; }
@@ -672,7 +685,7 @@ function renderNav() {
   $('#page-input').value = cur.page + 1;
   $('#page-input').max = pagesFor(cur.ch).length;
   $('#page-count').textContent = pagesFor(cur.ch).length;
-  $('#book-pct').textContent = bookPct(m).toFixed(1) + '% of book';
+  showPct();
 }
 
 $('#chapter-select').addEventListener('change', e => { loadPage(+e.target.value, 0); e.target.blur(); });
@@ -755,7 +768,7 @@ function markPlace() {
   cur.meta.pos = { ch: cur.ch, w };
   cur.meta.updated = Date.now();
   saveLib();
-  $('#book-pct').textContent = bookPct(cur.meta).toFixed(1) + '% of book';
+  showPct();
 }
 const queueDraft = () => { T.dirty = true; draftTimer ||= setTimeout(saveDraft, 500); };
 function dropDraft() {
@@ -1180,7 +1193,7 @@ function finish() {
   drawChart();
   $('#test').hidden = true;
   $('#results').hidden = false;
-  $('#book-pct').textContent = bookPct(m).toFixed(1) + '% of book';
+  showPct();
 }
 
 function drawChart() {
@@ -1507,7 +1520,7 @@ async function doSync() {
       const t = tombs[bookKey(b)];
       if (!t) continue;
       if (t < Math.max(b.updated || 0, b.added || 0)) { delete tombs[bookKey(b)]; continue; }
-      if (cur && cur.meta.id === b.id) { if (T) clearInterval(T.timer); cur = null; T = null; }
+      if (cur && cur.meta.id === b.id) closeBook();
       await db.del(b.id);
       localStorage.removeItem(draftsKey(b.id));
       library = library.filter(x => x !== b);
