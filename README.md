@@ -9,7 +9,7 @@ Type through whole books page by page, in a minimal typing-test style. It's a st
 - Settings for page length (words per page), 7 themes, fonts, font size, visible lines, caret style, character simplification (curly quotes, dashes, accents), lowercase, no punctuation, stop on error, blind mode and focus mode
 - Results after each page: wpm, raw, accuracy, consistency, a character breakdown and a per-second chart
 - Per-book progress and stats. Books are stored in your browser (IndexedDB), so nothing is uploaded
-- **Word of the day:** type Merriam-Webster's word of the day with its meaning and a sentence that uses it. The word comes from their podcast feed; the meaning and sentence come from Wiktionary (CC BY-SA) or Tatoeba (CC BY), not from Merriam-Webster
+- **Word of the day:** type Merriam-Webster's word of the day, then its meaning, then their example sentence. Their feed is read through rss2json.com, because their site doesn't let other sites read it. If that is down, the meaning and sentence come from Wiktionary (CC BY-SA) or Tatoeba (CC BY) instead
 - Share links: `https://you.github.io/TypeShi/?epub=<link to an epub>` opens that book directly
 
 ## Using it

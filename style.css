@@ -105,6 +105,11 @@ body.typing .fade { opacity: 0; pointer-events: none; }
 .word .extra { color: var(--error-extra); }
 .word.err { border-bottom-color: var(--error); }
 .br { flex-basis: 100%; height: 0; }
+/* label row above the meaning and the sentence: exactly one text row high, because scrolling counts rows */
+.part { flex-basis: 100%; height: 1.46em; margin: var(--wm, .12em) .3em; display: flex; align-items: flex-end; }
+.part span { font-family: var(--ui); font-size: 14px; line-height: 1.4; color: var(--dim); }
+.wotd .word { font-weight: 700; }
+.wotd .part ~ .word { font-weight: normal; }
 #caret { position: absolute; left: 0; top: 0; width: .09em; background: var(--main); border-radius: 2px; pointer-events: none; }
 #caret.idle { animation: blink 1s ease-in-out infinite; }
 body.smooth #caret { transition: left .09s linear, top .09s linear, width .09s; }
@@ -205,7 +210,12 @@ body.fill main { padding-top: 16px; }
 }
 
 header nav { display: flex; align-items: center; }
-.gear { display: inline-flex; padding: 8px 12px; }
+.narrow { display: none; }
+@media (max-width: 480px) {
+  .wide { display: none; } .narrow { display: inline; }
+  header nav button, .gear { padding: 8px; }
+}
+.gear { display: inline-flex; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }

@@ -21,6 +21,7 @@ No tests and no dependencies (JSZip comes from jsDelivr, cached by the service w
   `typebook-v1` service-worker cache. Renaming them would lose users' saved progress.
 - When changing `app.js` or `style.css`, raise its `?v=` number in `index.html`.
 - `sw.js` is network-first for the app files, so updates show up; offline after one visit.
-- Word of the day (`openWotd` in `app.js`): merriam-webster.com sends no CORS header, so the word comes from its
-  art19 podcast feed (31 MB, only the first entry is read) and the meaning/sentence from Wiktionary and Tatoeba.
+- Word of the day (`openWotd` in `app.js`): merriam-webster.com sends no CORS header, so its RSS feed is read
+  through api.rss2json.com (free, no key). Backup: the word from the art19 podcast feed (31 MB, only the first entry
+  is read), meaning/sentence from Wiktionary and Tatoeba. Never commit Merriam-Webster's text to the repo.
   It opens as a book outside the library (`cur.meta.wotd`), saved in localStorage `tb.wotd`, never synced.

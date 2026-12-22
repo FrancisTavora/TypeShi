@@ -574,14 +574,14 @@ function normWord(w) {
   return w;
 }
 
-// A page is a list of {w: word, i: index of that word in the chapter, p: starts a paragraph}.
+// A page is a list of {w: word, i: index of that word in the chapter, p: starts a paragraph (or the label to show above it)}.
 // Positions are saved as word indexes, so changing page size never loses your place.
 function buildPages(chapter) {
-  const N = clamp(+settings.wordsPerPage || 60, 5, 3000);
+  const N = chapter.labels ? 3000 : clamp(+settings.wordsPerPage || 60, 5, 3000);   // the word of the day stays on one page
   const pages = [];
   let cur = [], i = 0;
-  for (const para of chapter.paragraphs) {
-    let first = true;
+  for (const [n, para] of chapter.paragraphs.entries()) {
+    let first = chapter.labels?.[n] || true;
     for (const raw of para.split(/\s+/)) {
       if (!raw) continue;
       const w = normWord(raw);
@@ -704,15 +704,46 @@ $('#r-next').addEventListener('click', () => nextPage());
 
 /* ---------------- word of the day ---------------- */
 
-// The word comes from Merriam-Webster's podcast feed (their website blocks other sites, this feed doesn't).
-// The feed has no meaning or sentence, so those come from Wiktionary, with Tatoeba for more sentences.
+// Word, meaning and sentence come from Merriam-Webster's own feed. Their site doesn't let other sites read it,
+// so it goes through rss2json.com. If that fails: the word from their podcast feed (which has no meaning or
+// sentence), the rest from Wiktionary, with Tatoeba for more sentences.
 // It opens like a small book that is not in the library: cur.meta.wotd marks it.
+const MW_FEED = 'https://api.rss2json.com/v1/api.json?rss_url=' + encodeURIComponent('https://www.merriam-webster.com/wotd/feed/rss2');
 const WOTD_FEED = 'https://rss.art19.com/merriam-websters-word-of-the-day';
 const DAY_MS = 864e5;
 let wotd = safeJSON(localStorage.getItem('tb.wotd'), null);   // { meta, content }
 const saveWotd = () => localStorage.setItem('tb.wotd', JSON.stringify(wotd));
 
-// The feed holds every word since 2006 (31 MB), newest first: read the first entry, then stop the download.
+async function merriamWord() {
+  const r = await fetch(MW_FEED, { signal: AbortSignal.timeout(10000) });
+  if (!r.ok) throw new Error('rss2json answered ' + r.status);
+  const item = (await r.json()).items?.[0];
+  const at = Date.parse(String(item?.pubDate).replace(' ', 'T') + 'Z');
+  const lines = [...new DOMParser().parseFromString(item?.description || '', 'text/html').querySelectorAll('p')]
+    .map(x => x.textContent.replace(/\s+/g, ' ').trim()).filter(Boolean);
+  // "word \how to say it\ noun", then the meaning, then sentences that start with //
+  const head = lines.findIndex(x => /\\.+\\/.test(x));
+  const first = lines.findIndex((x, i) => i > head && x.startsWith('//'));
+  const m = lines[head]?.match(/(\\.+\\)(.*)$/);
+  const def = lines.slice(head + 1, first).join(' ');
+  if (!item?.title || !at || !m || first < 0 || !def) throw new Error('could not read Merriam-Webster\'s feed');
+  return {
+    mw: true, word: item.title.trim(), at, say: m[1], pos: m[2].replace(/[^\p{L} ,]/gu, '').trim().toLowerCase(), def,   // drops the bullet, a control character in their feed
+    sentence: { text: lines[first].replace(/^\/+\s*/, '') },
+    link: /^https:\/\/www\.merriam-webster\.com\//.test(item.link) ? item.link : '',
+  };
+}
+async function todaysWord() {
+  try { return await merriamWord(); }
+  catch (e) {
+    console.warn('no word from Merriam-Webster\'s feed, using the podcast feed', e);
+    const w = await newestWord();
+    // same word as the saved one: no need to look it up again
+    return w.word === wotd?.meta.wotd.word ? wotd.meta.wotd : Object.assign(w, await lookUp(w));
+  }
+}
+
+// The podcast feed holds every word since 2006 (31 MB), newest first: read the first entry, then stop the download.
 async function newestWord() {
   const stop = new AbortController();
   const timer = setTimeout(() => stop.abort(), 15000);
@@ -797,36 +828,39 @@ function wotdInfo(w) {
   const a = (url, t) => `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(t)}</a>`;
   const day = new Date(w.at).toLocaleDateString([], { month: 'short', day: 'numeric' });
   const bits = [esc([w.say, w.pos].filter(Boolean).join(' ')), day,
-    'word: ' + a('https://www.merriam-webster.com/word-of-the-day', 'Merriam-Webster')];
+    (w.mw ? 'from ' : 'word: ') + a(w.link || 'https://www.merriam-webster.com/word-of-the-day', 'Merriam-Webster')];
+  if (w.mw) return bits.filter(Boolean).join(' · ');
   if (w.def) bits.push('meaning: ' + a(w.wikt, 'Wiktionary'));
   if (w.sentence) bits.push('sentence: ' + a(w.sentence.url, w.sentence.source));
   return bits.filter(Boolean).join(' · ');
 }
 
-async function openWotd() {
-  if (!wotd || Date.now() >= wotd.meta.wotd.at + DAY_MS) {
+let wotdLoading = null;   // a second click while it loads does nothing new
+const openWotd = () => wotdLoading ||= loadWotd().finally(() => { wotdLoading = null; });
+async function loadWotd() {
+  if (!wotd?.meta.wotd.mw || Date.now() >= wotd.meta.wotd.at + DAY_MS) {
     try {
-      setStatus('getting today\'s word…');
-      const w = await newestWord();
-      if (w.at !== wotd?.meta.wotd.at) {
-        Object.assign(w, await lookUp(w));
-        const paragraphs = [`${w.word}${w.pos ? ` (${w.pos})` : ''}${w.def ? ': ' + w.def : ''}`];
-        if (w.sentence) paragraphs.push(w.sentence.text);
+      toast('getting today\'s word…');
+      const w = await todaysWord();
+      const old = wotd?.meta.wotd;
+      if (w.word !== old?.word || (w.mw && !old.mw)) {
+        const paragraphs = [w.word], labels = [''];
+        if (w.def) { paragraphs.push(w.def); labels.push('meaning'); }
+        if (w.sentence) { paragraphs.push(w.sentence.text); labels.push('sentence'); }
         const wc = countWords(paragraphs);
         const stats = wotd?.meta.stats || { tests: 0, words: 0, best: 0, recent: [] };
         if (cur?.meta.wotd) closeBook();   // yesterday's page must not be saved under the new word
         localStorage.removeItem(draftsKey('wotd'));
         wotd = {
           meta: { id: 'wotd', wotd: w, title: 'word of the day', author: w.word, chapters: [{ title: w.word, wc }], total: wc, pos: { ch: 0, w: 0 }, stats },
-          content: { chapters: [{ title: w.word, paragraphs }] },
+          content: { chapters: [{ title: w.word, paragraphs, labels }] },
         };
         saveWotd();
       }
-      setStatus('');
+      $('#toast').hidden = true;
     } catch (e) {
       console.error(e);
-      if (!wotd) { setStatus(`couldn't get the word of the day (${navigator.onLine === false ? 'you are offline' : e.message})`, 'err'); return; }
-      setStatus('');
+      if (!wotd) { $('#toast').hidden = true; show('library'); setStatus(`couldn't get the word of the day (${navigator.onLine === false ? 'you are offline' : e.message})`, 'err'); return; }
       toast('couldn\'t get a new word, so this is the last one');
     }
   }
@@ -838,12 +872,6 @@ async function openWotd() {
   show('type', true);
   loadPosition(0, wotd.meta.pos.w);
 }
-$('#wotd-btn').addEventListener('click', async e => {
-  const b = e.currentTarget;
-  b.disabled = true;
-  try { await openWotd(); } finally { b.disabled = false; b.blur(); }
-});
-
 /* ---------------- typing test ---------------- */
 
 const caret = document.createElement('div');
@@ -977,11 +1005,14 @@ function renderWords() {
   const box = $('#words');
   box.innerHTML = '';
   box.style.transform = '';
+  box.classList.toggle('wotd', !!cur.meta.wotd);
   const frag = document.createDocumentFragment();
   T.els = T.words.map((w, i) => {
-    if (i > 0 && settings.showBreaks && T.page[i].p) {
+    const label = typeof T.page[i].p === 'string' && T.page[i].p;
+    if (i > 0 && (label || (settings.showBreaks && T.page[i].p))) {
       const br = document.createElement('div');
-      br.className = 'br';
+      br.className = label ? 'part' : 'br';
+      if (label) br.innerHTML = `<span>${esc(label)}</span>`;
       frag.append(br);
     }
     const d = document.createElement('div');
@@ -1842,7 +1873,7 @@ function show(name, skipLoad) {
   view = name;
   for (const v of ['library', 'type', 'settings']) $('#view-' + v).hidden = v !== name;
   document.querySelectorAll('nav button').forEach(b => {
-    if (b.dataset.view === name) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+    if (b.dataset.view === (name === 'type' && cur?.meta.wotd ? 'wotd' : name)) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
   });
   document.body.classList.remove('typing');
   if (name === 'library') renderLibrary();
@@ -1864,9 +1895,11 @@ document.addEventListener('click', e => {
   if (!b) return;
   b.blur();
   const v = b.dataset.view;
-  if (v === 'type' && !cur) {
+  if (v === 'wotd') { openWotd(); return; }
+  if (v === 'type' && (!cur || cur.meta.wotd)) {   // this tab is for books, the word of the day has its own
     const last = localStorage.getItem('tb.last');
     if (last && metaOf(last)) { openBook(last); return; }
+    if (cur) { saveDraft(); closeBook(); }
   }
   show(v);
 });

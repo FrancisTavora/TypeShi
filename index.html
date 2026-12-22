@@ -7,9 +7,9 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self'; img-src 'self' data:; connect-src 'self' https: http:; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <title>TypeShi</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231e1f24'/%3E%3Crect x='14' y='7' width='4' height='18' rx='2' fill='%23e2b86b'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=9">
+<link rel="stylesheet" href="style.css?v=10">
 <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js" integrity="sha384-+mbV2IY1Zk/X1p/nWllGySJSUN8uMs+gUAN10Or95UBH0fpj6GfKgPmgC5EXieXG" crossorigin="anonymous" defer></script>
-<script src="app.js?v=8" defer></script>
+<script src="app.js?v=9" defer></script>
 </head>
 <body>
 <header class="fade">
@@ -17,6 +17,7 @@
   <nav>
     <button data-view="library">library</button>
     <button data-view="type">type</button>
+    <button data-view="wotd" aria-label="word of the day"><span class="wide">word of the day</span><span class="narrow">daily word</span></button>
     <button data-view="settings" class="gear" title="settings (esc)" aria-label="settings"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="2.5"/><path stroke-width="3" d="M12 5.5V2M12 18.5V22M5.5 12H2M18.5 12H22M7.4 7.4 4.9 4.9M16.6 16.6l2.5 2.5M7.4 16.6l-2.5 2.5M16.6 7.4l2.5-2.5"/></svg></button>
   </nav>
 </header>
@@ -33,7 +34,6 @@
         <label class="btn" for="file-input">open file</label>
         <input id="file-input" type="file" accept=".epub,.txt,.html,.htm,application/epub+zip,text/plain,text/html" multiple hidden>
         <button id="paste-toggle" class="btn ghost" type="button">paste text</button>
-        <button id="wotd-btn" class="btn ghost" type="button">word of the day</button>
         <span class="hint">or drop files anywhere on the page</span>
       </div>
       <div id="paste-box" hidden>
