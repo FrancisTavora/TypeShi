@@ -86,6 +86,8 @@ body.typing .fade { opacity: 0; pointer-events: none; }
 .type-bar { display: flex; flex-direction: column; align-items: center; gap: 12px; margin-bottom: 24px; }
 .book-title { color: var(--dim); text-align: center; }
 .book-title b { color: var(--text); font-weight: normal; }
+.wotd-info { color: var(--dim); font-size: 12px; text-align: center; line-height: 1.7; }
+.wotd-info a { color: var(--main); }
 .nav-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: center; }
 #chapter-select { max-width: 380px; text-overflow: ellipsis; }
 .pager { display: flex; align-items: center; gap: 4px; color: var(--dim); }

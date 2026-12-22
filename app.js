@@ -87,7 +87,7 @@ function applyVisual() {
 
 // Book metadata + progress lives in localStorage; the full text in IndexedDB.
 let library = safeJSON(localStorage.getItem('tb.lib'), []);
-const saveLib = quiet => { localStorage.setItem('tb.lib', JSON.stringify(library)); if (!quiet) queueSync(); };
+const saveLib = quiet => { if (cur?.meta.wotd) saveWotd(); localStorage.setItem('tb.lib', JSON.stringify(library)); if (!quiet) queueSync(); };
 const metaOf = id => library.find(b => b.id === id);
 
 const db = (() => {
@@ -663,10 +663,11 @@ function nextPos() {
   if (cur.ch < cur.content.chapters.length - 1) return { ch: cur.ch + 1, page: 0 };
   return null;
 }
+const lastPageMsg = () => cur.meta.wotd ? 'that was today\'s word. a new one comes tomorrow' : 'that was the last page of the book';
 function nextPage() {
   const n = nextPos();
   if (n) loadPage(n.ch, n.page);
-  else toast('that was the last page of the book');
+  else toast(lastPageMsg());
 }
 function prevPage() {
   if (cur.page > 0) loadPage(cur.ch, cur.page - 1);
@@ -681,6 +682,10 @@ function renderChapterSelect() {
 function renderNav() {
   const m = cur.meta;
   $('#book-title').innerHTML = `<b>${esc(m.title)}</b>${m.author ? ' · ' + esc(m.author) : ''}`;
+  $('#nav-row').hidden = !!m.wotd;
+  $('#wotd-info').hidden = !m.wotd;
+  $('#wotd-info').innerHTML = m.wotd ? wotdInfo(m.wotd) : '';
+  if (m.wotd) toggleSearch(false);
   $('#chapter-select').value = cur.ch;
   $('#page-input').value = cur.page + 1;
   $('#page-input').max = pagesFor(cur.ch).length;
@@ -696,6 +701,148 @@ $('#next-page').addEventListener('click', e => { nextPage(); e.currentTarget.blu
 $('#r-retry').addEventListener('click', () => loadPage(cur.ch, cur.page));
 $('#save-epub').addEventListener('click', e => { e.currentTarget.blur(); exportEpub(cur.meta.id); });
 $('#r-next').addEventListener('click', () => nextPage());
+
+/* ---------------- word of the day ---------------- */
+
+// The word comes from Merriam-Webster's podcast feed (their website blocks other sites, this feed doesn't).
+// The feed has no meaning or sentence, so those come from Wiktionary, with Tatoeba for more sentences.
+// It opens like a small book that is not in the library: cur.meta.wotd marks it.
+const WOTD_FEED = 'https://rss.art19.com/merriam-websters-word-of-the-day';
+const DAY_MS = 864e5;
+let wotd = safeJSON(localStorage.getItem('tb.wotd'), null);   // { meta, content }
+const saveWotd = () => localStorage.setItem('tb.wotd', JSON.stringify(wotd));
+
+// The feed holds every word since 2006 (31 MB), newest first: read the first entry, then stop the download.
+async function newestWord() {
+  const stop = new AbortController();
+  const timer = setTimeout(() => stop.abort(), 15000);
+  try {
+    const r = await fetch(WOTD_FEED, { signal: stop.signal });
+    if (!r.ok) throw new Error('the word of the day feed answered ' + r.status);
+    const reader = r.body.getReader(), dec = new TextDecoder();
+    let xml = '', end = -1;
+    while (end < 0 && xml.length < 500000) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      xml += dec.decode(value, { stream: true });
+      end = xml.indexOf('</item>');
+    }
+    const start = xml.indexOf('<item>');
+    if (start < 0 || end < start) throw new Error('could not read the word of the day feed');
+    // only the parts needed: the feed's namespaces are declared far above this entry
+    const part = tag => xml.slice(start, end).match(new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`))?.[1] || '';
+    const text = h => new DOMParser().parseFromString(h, 'text/html').body.textContent.replace(/\s+/g, ' ').trim();
+    const word = text(part('title').replace(/<!\[CDATA\[|\]\]>/g, ''));
+    const at = Date.parse(part('pubDate'));
+    if (!word || !at) throw new Error('could not read the word of the day feed');
+    const m = text(part('description').replace(/<!\[CDATA\[|\]\]>/g, '')).match(/(\\[^\\]+\\)\s*(noun|verb|adjective|adverb|preposition|conjunction|interjection|pronoun|phrase|idiom)?/i);
+    return { word, at, say: m?.[1] || '', pos: (m?.[2] || '').toLowerCase() };
+  } catch (e) {
+    throw e.name === 'AbortError' ? new Error('the word of the day feed took too long') : e;
+  } finally { clearTimeout(timer); stop.abort(); }
+}
+
+// Meaning and sentences from the English part of a Wiktionary page, for the right part of speech if it is there.
+function readWiktionary(html, pos) {
+  const doc = new DOMParser().parseFromString(html.replace(/<br\b[^>]*>/gi, ' '), 'text/html');
+  const senses = [];
+  let english = false, part = '';
+  for (const el of doc.querySelectorAll('h2, h3, h4, h5, ol')) {
+    if (el.localName === 'h2') english = el.id === 'English';
+    else if (el.localName !== 'ol') part = el.textContent.trim().toLowerCase();
+    else if (english && !el.closest('li')) {
+      for (const li of el.children) {
+        const texts = sel => [...li.querySelectorAll(sel)].map(x => x.textContent.replace(/\s+/g, ' ').trim());
+        const examples = texts('.e-example'), quotes = texts('.e-quotation');
+        const old = /obsolete|archaic|dated|historical|rare/.test(li.querySelector('.usage-label-sense')?.textContent || '');
+        const d = li.cloneNode(true);
+        d.querySelectorAll('dl, ul, ol, style, sup.reference, .nyms, .usage-label-sense, .HQToggle, .maintenance-line').forEach(x => x.remove());
+        const def = d.textContent.replace(/\s+/g, ' ').trim();
+        if (def) senses.push({ part, old, def, examples, quotes });
+      }
+    }
+  }
+  const same = senses.filter(s => pos && s.part.startsWith(pos));
+  return (same.length ? same : senses).sort((a, b) => a.old - b.old);
+}
+
+async function lookUp({ word, pos }) {
+  const get = async url => {
+    const r = await fetch(url, { signal: AbortSignal.timeout(15000) });
+    if (!r.ok) throw new Error(new URL(url).hostname + ' answered ' + r.status);
+    return r.json();
+  };
+  const [wiki, tato] = await Promise.all([
+    get('https://en.wiktionary.org/w/api.php?' + new URLSearchParams({ action: 'parse', page: word, prop: 'text', redirects: 1, format: 'json', formatversion: 2, origin: '*' })),
+    get('https://api.tatoeba.org/unstable/sentences?' + new URLSearchParams({ lang: 'eng', q: `="${word}"`, sort: 'relevance' }))
+      .catch(e => { console.warn('no sentences from Tatoeba', e); return null; }),
+  ]);
+  const senses = readWiktionary(wiki.parse?.text || '', pos);
+  const stem = word.toLowerCase().slice(0, Math.max(4, word.length - 2));
+  const len = s => s.split(' ').length;
+  const full = s => /^["'“‘]?\p{Lu}.*[.!?]["'”’]?$/u.test(s) && len(s) >= 5;
+  const usable = s => s.toLowerCase().includes(stem) && !/ſ|\[…\]|\[\.\.\.\]/.test(s) && len(s) <= 45;
+  const from = (list, source, url) => list.filter(usable).map(text => ({ text, source, url }));
+  const wikt = 'https://en.wiktionary.org/wiki/' + encodeURIComponent(word.replace(/ /g, '_'));
+  const ex = from(senses.flatMap(s => s.examples), 'Wiktionary', wikt);
+  const qu = from(senses.flatMap(s => s.quotes), 'Wiktionary', wikt);
+  const ta = (tato?.data || []).filter(s => !s.is_unapproved)
+    .flatMap(s => from([s.text], 'Tatoeba', 'https://tatoeba.org/en/sentences/show/' + +s.id));
+  const isFull = x => full(x.text);
+  const best = ex.find(isFull) || ta.find(isFull) || qu.find(isFull) || ta[0] || ex[0] || qu[0] || null;
+  return { def: senses[0]?.def || '', sentence: best, wikt };
+}
+
+function wotdInfo(w) {
+  const a = (url, t) => `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(t)}</a>`;
+  const day = new Date(w.at).toLocaleDateString([], { month: 'short', day: 'numeric' });
+  const bits = [esc([w.say, w.pos].filter(Boolean).join(' ')), day,
+    'word: ' + a('https://www.merriam-webster.com/word-of-the-day', 'Merriam-Webster')];
+  if (w.def) bits.push('meaning: ' + a(w.wikt, 'Wiktionary'));
+  if (w.sentence) bits.push('sentence: ' + a(w.sentence.url, w.sentence.source));
+  return bits.filter(Boolean).join(' · ');
+}
+
+async function openWotd() {
+  if (!wotd || Date.now() >= wotd.meta.wotd.at + DAY_MS) {
+    try {
+      setStatus('getting today\'s word…');
+      const w = await newestWord();
+      if (w.at !== wotd?.meta.wotd.at) {
+        Object.assign(w, await lookUp(w));
+        const paragraphs = [`${w.word}${w.pos ? ` (${w.pos})` : ''}${w.def ? ': ' + w.def : ''}`];
+        if (w.sentence) paragraphs.push(w.sentence.text);
+        const wc = countWords(paragraphs);
+        const stats = wotd?.meta.stats || { tests: 0, words: 0, best: 0, recent: [] };
+        if (cur?.meta.wotd) closeBook();   // yesterday's page must not be saved under the new word
+        localStorage.removeItem(draftsKey('wotd'));
+        wotd = {
+          meta: { id: 'wotd', wotd: w, title: 'word of the day', author: w.word, chapters: [{ title: w.word, wc }], total: wc, pos: { ch: 0, w: 0 }, stats },
+          content: { chapters: [{ title: w.word, paragraphs }] },
+        };
+        saveWotd();
+      }
+      setStatus('');
+    } catch (e) {
+      console.error(e);
+      if (!wotd) { setStatus(`couldn't get the word of the day (${navigator.onLine === false ? 'you are offline' : e.message})`, 'err'); return; }
+      setStatus('');
+      toast('couldn\'t get a new word, so this is the last one');
+    }
+  }
+  saveDraft();
+  if (T) clearInterval(T.timer);
+  T = null;
+  cur = { meta: wotd.meta, content: wotd.content, cache: {} };
+  renderChapterSelect();
+  show('type', true);
+  loadPosition(0, wotd.meta.pos.w);
+}
+$('#wotd-btn').addEventListener('click', async e => {
+  const b = e.currentTarget;
+  b.disabled = true;
+  try { await openWotd(); } finally { b.disabled = false; b.blur(); }
+});
 
 /* ---------------- typing test ---------------- */
 
@@ -1011,7 +1158,7 @@ function moveOn() {
   if (n >= 0) return moveTo(n);
   if (!T.st.includes(DONE)) {   // everything was skipped: no results to show
     dropDraft();
-    if (nextPos()) nextPage(); else toast('that was the last page of the book');
+    if (nextPos()) nextPage(); else toast(lastPageMsg());
     return;
   }
   if (settings.review && !settings.blind && mistakes()) { document.body.classList.remove('typing'); return moveTo(-1); }
@@ -1189,6 +1336,8 @@ function finish() {
   const m = cur.meta;
   $('#r-where').innerHTML = `${esc(m.chapters[cur.ch].title)} · page <b>${cur.page + 1}</b> of ${pagesFor(cur.ch).length} · <b>${bookPct(m).toFixed(1)}%</b> of the book done`
     + (n ? '' : ' · <b>you finished the book!</b>');
+  if (m.wotd && !n) $('#r-where').innerHTML = `<b>${esc(m.wotd.word)}</b> done. a new word comes tomorrow`;
+  $('#r-avg-label').textContent = m.wotd ? 'daily avg' : 'book avg';
   $('#r-next').hidden = !n;
   drawChart();
   $('#test').hidden = true;
@@ -1219,8 +1368,8 @@ document.addEventListener('keydown', e => {
   const ctrl = e.ctrlKey || e.metaKey;
   const k = ctrl && e.key.length === 1 ? e.key.toLowerCase() : e.key;   // caps lock must not break shortcuts
   // these two work even when a menu or text box has focus
-  if (ctrl && !e.shiftKey && !e.altKey && k === 'f') { e.preventDefault(); toggleSearch(true); return; }
-  if (ctrl && !e.shiftKey && !e.altKey && k === 's') { e.preventDefault(); exportEpub(cur.meta.id); return; }
+  if (ctrl && !e.shiftKey && !e.altKey && k === 'f') { e.preventDefault(); if (!cur.meta.wotd) toggleSearch(true); return; }
+  if (ctrl && !e.shiftKey && !e.altKey && k === 's') { e.preventDefault(); if (!cur.meta.wotd) exportEpub(cur.meta.id); return; }
   if (e.target.closest && e.target !== kb && e.target.closest('input, select, textarea')) return;
   if (e.isComposing) return;
   if (document.activeElement?.tagName === 'BUTTON') document.activeElement.blur();

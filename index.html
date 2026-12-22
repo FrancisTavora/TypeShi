@@ -7,9 +7,9 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self'; img-src 'self' data:; connect-src 'self' https: http:; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <title>TypeShi</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231e1f24'/%3E%3Crect x='14' y='7' width='4' height='18' rx='2' fill='%23e2b86b'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=8">
+<link rel="stylesheet" href="style.css?v=9">
 <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js" integrity="sha384-+mbV2IY1Zk/X1p/nWllGySJSUN8uMs+gUAN10Or95UBH0fpj6GfKgPmgC5EXieXG" crossorigin="anonymous" defer></script>
-<script src="app.js?v=7" defer></script>
+<script src="app.js?v=8" defer></script>
 </head>
 <body>
 <header class="fade">
@@ -33,6 +33,7 @@
         <label class="btn" for="file-input">open file</label>
         <input id="file-input" type="file" accept=".epub,.txt,.html,.htm,application/epub+zip,text/plain,text/html" multiple hidden>
         <button id="paste-toggle" class="btn ghost" type="button">paste text</button>
+        <button id="wotd-btn" class="btn ghost" type="button">word of the day</button>
         <span class="hint">or drop files anywhere on the page</span>
       </div>
       <div id="paste-box" hidden>
@@ -52,7 +53,8 @@
     <div id="type-ui">
       <div class="type-bar fade">
         <div id="book-title" class="book-title"></div>
-        <div class="nav-row">
+        <div id="wotd-info" class="wotd-info" hidden></div>
+        <div id="nav-row" class="nav-row">
           <select id="chapter-select" title="chapter" aria-label="chapter"></select>
           <div class="pager">
             <button id="prev-page" title="previous page (ctrl+←)" aria-label="previous page">‹</button>
@@ -94,7 +96,7 @@
           <div><div class="label">consistency</div><div id="r-cons"></div></div>
           <div><div class="label">time</div><div id="r-time"></div></div>
           <div><div class="label">words</div><div id="r-words"></div></div>
-          <div><div class="label">book avg</div><div id="r-avg"></div></div>
+          <div><div id="r-avg-label" class="label">book avg</div><div id="r-avg"></div></div>
         </div>
         <div id="r-where" class="where"></div>
         <div class="res-actions">
